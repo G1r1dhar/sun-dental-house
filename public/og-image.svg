@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title description">
+  <title id="title">Sun Dental House, Vizianagaram</title>
+  <desc id="description">Advanced dental care with Dr. Diwakar Rao Pathangay.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="1" stop-color="#e0f2fe"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#fff" stop-opacity=".96"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#background)"/>
+  <circle cx="920" cy="300" r="290" fill="url(#glow)"/>
+  <rect x="64" y="58" width="1072" height="514" rx="34" fill="#fff" fill-opacity=".72" stroke="#dbeaf3" stroke-width="2"/>
+  <g transform="translate(740 98) scale(1.75)">
+    <path d="M37 78C58 72 75 37 100 28c25 9 42 44 63 50" fill="none" stroke="#064e78" stroke-linecap="round" stroke-width="9"/>
+    <path d="M61 99c-6-4-12-2-16 3-7 8-3 20 3 27 5 6 6 14 9 20 3 6 11 5 13-2 2-6 6-6 9 1 4 9 12 5 12-4 0-12-4-18-5-27-1-9-10-16-18-15z" fill="#064e78"/>
+    <path d="M139 99c6-4 12-2 16 3 7 8 3 20-3 27-5 6-6 14-9 20-3 6-11 5-13-2-2-6-6-6-9 1-4 9-12 5-12-4 0-12 4-18 5-27 1-9 10-16 18-15z" fill="#064e78"/>
+    <path d="M100 78c-13-10-30-5-33 10-3 14 6 24 10 36 3 10 2 27 13 29 8 2 9-14 14-15 5 1 6 17 14 15 11-2 10-19 13-29 4-12 13-22 10-36-3-15-20-20-33-10-3 2-5 2-8 0z" fill="#0288d1"/>
+  </g>
+  <text x="118" y="250" fill="#064e78" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" letter-spacing="3">SUN DENTAL HOUSE</text>
+  <text x="118" y="325" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="47" font-weight="700">Advanced dental care</text>
+  <text x="118" y="383" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="47" font-weight="700">in Vizianagaram</text>
+  <text x="118" y="440" fill="#475569" font-family="Arial, Helvetica, sans-serif" font-size="25">Dr. Diwakar Rao Pathangay · Implants · Invisalign · Root Canal</text>
+  <rect x="118" y="475" width="385" height="3" rx="2" fill="#0288d1"/>
+  <text x="118" y="520" fill="#475569" font-family="Arial, Helvetica, sans-serif" font-size="20">Jidduvari Veedhi, Opp. IDBI Bank · Vizianagaram 535002</text>
+</svg>

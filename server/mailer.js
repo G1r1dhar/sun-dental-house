@@ -8,6 +8,7 @@ import { clinicAddress, clinicLocation, clinicPhone, getClinicSettings } from ".
 
 let transporter;
 const defaultClinicEmail = "contact@sundentalhouse.co.in";
+const developmentOtpFallbackCodes = new Set(["ETIMEDOUT", "ECONNREFUSED", "ESOCKET", "ENOTFOUND"]);
 
 function senderOptions(address = process.env.CLINIC_EMAIL || defaultClinicEmail, clinicName = "Sun Dental House") {
   return {
@@ -73,16 +74,45 @@ function getTransporter() {
     transporter = nodemailer.createTransport({
       host,
       port,
-      secure: port === 465,
+      ...getSmtpTransportOptions(port),
       auth: { user: SMTP_USER || "contact@sundentalhouse.co.in", pass: SMTP_PASS },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
       disableFileAccess: true,
       disableUrlAccess: true,
     });
   }
   return transporter;
+}
+
+export function getSmtpTransportOptions(port) {
+  return {
+    secure: port === 465,
+    ...(port === 587 ? { requireTLS: true } : {}),
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
+  };
+}
+
+function isLocalDevelopment() {
+  return process.env.NODE_ENV !== "production" && !process.env.VERCEL;
+}
+
+function logDevelopmentOtpFallback(email, otp) {
+  console.info(`[DEV OTP FALLBACK] ${email}: ${otp}`);
+  return { sent: true, development: true };
+}
+
+export async function sendPortalOtpWithFallback({ email, otp, sendMail }) {
+  try {
+    await sendMail();
+    return { sent: true };
+  } catch (error) {
+    if (isLocalDevelopment() && developmentOtpFallbackCodes.has(error?.code)) {
+      return logDevelopmentOtpFallback(email, otp);
+    }
+    console.error("Sun Dental House portal OTP email delivery failed:", error instanceof Error ? error.message : error);
+    return { sent: false, error };
+  }
 }
 
 export function isTitanSmtpConfigured() {
@@ -153,19 +183,22 @@ export async function sendPortalOtpEmail({ email, name, otp, role = "Portal" }) 
   const smtpUser = (process.env.SMTP_USER || "contact@sundentalhouse.co.in").trim();
   const smtpPass = (process.env.SMTP_PASS || "").trim();
   if (!smtpPass || smtpPass === "your_titan_mailbox_password") {
-    console.info(`[Sun Dental House portal OTP] ${email}: ${otp}`);
-    return { sent: true, development: true };
+    if (isLocalDevelopment()) return logDevelopmentOtpFallback(email, otp);
+    return { sent: false, error: new Error("Titan SMTP settings are incomplete.") };
   }
   const contacts = await getClinicSettings();
   const clinicEmail = smtpUser;
-  return sendMailSafely({
-    from: '"Sun Dental House" <contact@sundentalhouse.co.in>',
-    replyTo: "contact@sundentalhouse.co.in",
-    to: email,
-    subject: `Your Sun Dental House Portal Login OTP: ${otp}`,
-    text: `Hello ${name},\n\nYour Sun Dental House Portal Login OTP is ${otp}.\nRole: ${role}\nThis code expires in 10 minutes and can be used once.\n\nSun Dental House`,
-    html: `<!doctype html><html><body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a"><main style="max-width:560px;margin:auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:14px"><p style="color:#0288d1;font-weight:bold;text-transform:uppercase">${escapeHtml(contacts.clinicName || "Sun Dental House")}</p><h1 style="font-size:22px">Portal Login Verification</h1><p>Hello ${escapeHtml(name)},</p><p style="color:#475569">Your ${escapeHtml(role)} login verification code is:</p><p style="padding:16px;text-align:center;background:#eff6ff;border-radius:10px;font-size:38px;font-weight:800;letter-spacing:8px">${escapeHtml(otp)}</p><p style="color:#475569">This code expires in <strong>10 minutes</strong> and can only be used once.</p><p style="color:#64748b;font-size:13px">If you did not request this code, please ignore this email.</p></main></body></html>`,
-    replyTo: clinicEmail,
+  return sendPortalOtpWithFallback({
+    email,
+    otp,
+    sendMail: () => getTransporter().sendMail({
+      from: '"Sun Dental House" <contact@sundentalhouse.co.in>',
+      replyTo: clinicEmail,
+      to: email,
+      subject: `Your Sun Dental House Portal Login OTP: ${otp}`,
+      text: `Hello ${name},\n\nYour Sun Dental House Portal Login OTP is ${otp}.\nRole: ${role}\nThis code expires in 10 minutes and can be used once.\n\nSun Dental House`,
+      html: `<!doctype html><html><body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a"><main style="max-width:560px;margin:auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:14px"><p style="color:#0288d1;font-weight:bold;text-transform:uppercase">${escapeHtml(contacts.clinicName || "Sun Dental House")}</p><h1 style="font-size:22px">Portal Login Verification</h1><p>Hello ${escapeHtml(name)},</p><p style="color:#475569">Your ${escapeHtml(role)} login verification code is:</p><p style="padding:16px;text-align:center;background:#eff6ff;border-radius:10px;font-size:38px;font-weight:800;letter-spacing:8px">${escapeHtml(otp)}</p><p style="color:#475569">This code expires in <strong>10 minutes</strong> and can only be used once.</p><p style="color:#64748b;font-size:13px">If you did not request this code, please ignore this email.</p></main></body></html>`,
+    }),
   });
 }
 

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   getSmtpTransportOptions,
+  isTitanSmtpConfigured,
+  sendPortalOtpEmail,
   sendPortalOtpWithFallback,
 } from "./mailer.js";
 
@@ -19,6 +21,77 @@ test("SMTP transport uses the correct security mode and short timeouts", () => {
     greetingTimeout: 8000,
     socketTimeout: 10000,
   });
+});
+
+test("SMTP readiness requires a configured user and non-placeholder password", () => {
+  const previousUser = process.env.SMTP_USER;
+  const previousPassword = process.env.SMTP_PASS;
+  try {
+    process.env.SMTP_USER = "contact@sundentalhouse.co.in";
+    process.env.SMTP_PASS = "configured-test-password";
+    assert.equal(isTitanSmtpConfigured(), true);
+    delete process.env.SMTP_USER;
+    assert.equal(isTitanSmtpConfigured(), false);
+    process.env.SMTP_USER = "contact@sundentalhouse.co.in";
+    process.env.SMTP_PASS = "your_titan_mailbox_password";
+    assert.equal(isTitanSmtpConfigured(), false);
+  } finally {
+    if (previousUser === undefined) delete process.env.SMTP_USER;
+    else process.env.SMTP_USER = previousUser;
+    if (previousPassword === undefined) delete process.env.SMTP_PASS;
+    else process.env.SMTP_PASS = previousPassword;
+  }
+});
+
+test("unconfigured SMTP is reported separately from a network fallback", async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousVercel = process.env.VERCEL;
+  const previousUser = process.env.SMTP_USER;
+  const previousPassword = process.env.SMTP_PASS;
+  const originalInfo = console.info;
+  const messages = [];
+
+  try {
+    process.env.NODE_ENV = "development";
+    delete process.env.VERCEL;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+    console.info = (...values) => messages.push(values.join(" "));
+
+    const development = await sendPortalOtpEmail({
+      email: "doctor@example.com",
+      name: "Doctor",
+      otp: "123456",
+    });
+    assert.deepEqual(development, {
+      sent: true,
+      development: true,
+      smtpConfigured: false,
+      deliveryMode: "console_unconfigured",
+    });
+
+    process.env.NODE_ENV = "production";
+    const production = await sendPortalOtpEmail({
+      email: "doctor@example.com",
+      name: "Doctor",
+      otp: "123456",
+    });
+    assert.equal(production.sent, false);
+    assert.equal(production.smtpConfigured, false);
+  } finally {
+    console.info = originalInfo;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+    if (previousUser === undefined) delete process.env.SMTP_USER;
+    else process.env.SMTP_USER = previousUser;
+    if (previousPassword === undefined) delete process.env.SMTP_PASS;
+    else process.env.SMTP_PASS = previousPassword;
+  }
+
+  assert.equal(messages.length, 1);
+  assert.ok(messages[0].startsWith("[DEV OTP FALLBACK] doctor@example.com: "));
 });
 
 test("local development falls back to console for SMTP network failures", async () => {
@@ -39,7 +112,12 @@ test("local development falls back to console for SMTP network failures", async 
           throw Object.assign(new Error("SMTP connection failed"), { code });
         },
       });
-      assert.deepEqual(result, { sent: true, development: true });
+      assert.deepEqual(result, {
+        sent: true,
+        development: true,
+        smtpConfigured: true,
+        deliveryMode: "console_fallback",
+      });
     }
   } finally {
     console.info = originalInfo;

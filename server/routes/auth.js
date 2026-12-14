@@ -47,6 +47,16 @@ function maskedEmail(email) {
   return `${name.slice(0, 1)}${"*".repeat(Math.max(2, name.length - 1))}@${domain}`;
 }
 
+function otpDeliveryMessage(delivery, email) {
+  if (!delivery.smtpConfigured) {
+    return `SMTP is not configured. The 6-digit verification code was logged in the API server console${email ? ` for ${maskedEmail(email)}` : ""}.`;
+  }
+  if (delivery.deliveryMode === "console_fallback") {
+    return "Local SMTP network unreachable — 6-digit verification code logged in the local API server console. Live email delivery from contact@sundentalhouse.co.in activates automatically on Vercel.";
+  }
+  return `A 6-digit verification code was sent to ${maskedEmail(email)}.`;
+}
+
 function publicUser(user) {
   return {
     id: String(user._id),
@@ -110,16 +120,17 @@ router.post("/auth/request-otp", requestOtpLimit, async (request, response) => {
       response.status(503).json({ message: "The verification email could not be sent. Please try again or contact the clinic." });
       return;
     }
+    const deliveryMode = delivery.deliveryMode;
     response.json({
       ok: true,
-      delivery: delivery.development ? "console" : "email",
+      delivery: deliveryMode === "email" ? "email" : "console",
+      deliveryMode,
+      smtpConfigured: delivery.smtpConfigured,
       success: true,
       maskedEmail: maskedEmail(user.email),
       email: maskedEmail(user.email),
       loginEmail: user.email,
-      message: delivery.development
-        ? "A 6-digit verification code was logged in the local server console."
-        : "A 6-digit verification code was sent to your email.",
+      message: otpDeliveryMessage(delivery, user.email),
       development: Boolean(delivery.development),
     });
   } catch (error) {
@@ -260,11 +271,11 @@ router.post("/doctor/change-admin-email", staffUserLimit, requireRootAdmin, asyn
       }
       response.json({
         ok: true,
-        delivery: delivery.development ? "console" : "email",
+        delivery: delivery.deliveryMode === "email" ? "email" : "console",
+        deliveryMode: delivery.deliveryMode,
+        smtpConfigured: delivery.smtpConfigured,
         maskedEmail: maskedEmail(newEmail),
-        message: delivery.development
-          ? "Development verification OTP logged in the local server console."
-          : "Verification OTP sent to the new email address.",
+        message: otpDeliveryMessage(delivery, newEmail),
       });
       return;
     }

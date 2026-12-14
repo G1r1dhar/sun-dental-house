@@ -69,6 +69,22 @@ type DashboardSummary = {
   publishedBlogs: number;
 };
 
+type OtpDeliveryStatus = {
+  deliveryMode?: string;
+  smtpConfigured?: boolean;
+  maskedEmail?: string;
+};
+
+function otpDeliveryStatusMessage(status: OtpDeliveryStatus) {
+  if (status.smtpConfigured === false) {
+    return `SMTP is not configured. The 6-digit verification code was logged in the API server console${status.maskedEmail ? ` for ${status.maskedEmail}` : ""}.`;
+  }
+  if (status.deliveryMode === "console_fallback") {
+    return "Local SMTP network unreachable — 6-digit verification code logged in the local API server console. Live email delivery from contact@sundentalhouse.co.in activates automatically on Vercel.";
+  }
+  return `6-digit verification code sent to ${status.maskedEmail || "your email"}.`;
+}
+
 type PortalUser = {
   id: string;
   name: string;
@@ -219,9 +235,7 @@ function SecuritySettings({
       setEmailOtpSent(true);
       setEmailOtpMasked(result.maskedEmail);
       setEmailOtp("");
-      setNotice(result.delivery === "email"
-        ? `Verification OTP emailed to ${result.maskedEmail}.`
-        : "Verification OTP was logged in the local server console.");
+      setNotice(otpDeliveryStatusMessage(result));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to send the email verification OTP.");
     } finally {
@@ -468,7 +482,8 @@ export function DoctorPortal() {
   const [otpInput, setOtpInput] = useState("");
   const [otpEmail, setOtpEmail] = useState("");
   const [otpMaskedEmail, setOtpMaskedEmail] = useState("");
-  const [otpDelivery, setOtpDelivery] = useState<"email" | "console">("console");
+  const [otpDeliveryMode, setOtpDeliveryMode] = useState<"email" | "console_fallback" | "console_unconfigured">("console_unconfigured");
+  const [otpSmtpConfigured, setOtpSmtpConfigured] = useState(false);
   const [loginStep, setLoginStep] = useState<"credentials" | "otp">("credentials");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [adminPin, setAdminPin] = useState("");
@@ -648,15 +663,15 @@ export function DoctorPortal() {
       if (!response.ok) throw new Error(result.message || "Unable to send the verification code.");
       setOtpEmail(result.loginEmail || normalizedEmail);
       setOtpMaskedEmail(result.maskedEmail || result.email);
-      setOtpDelivery(result.delivery === "email" ? "email" : "console");
+      setOtpDeliveryMode(result.deliveryMode || (result.delivery === "email" ? "email" : "console_unconfigured"));
+      setOtpSmtpConfigured(Boolean(result.smtpConfigured));
       setOtpInput("");
       setLoginStep("otp");
       setResendCooldown(30);
-      setNotice(result.delivery === "email"
-        ? `OTP emailed to ${result.maskedEmail || result.email}.`
-        : result.development
-          ? "Verification code logged in the local server console."
-          : "");
+      setNotice(otpDeliveryStatusMessage({
+        ...result,
+        maskedEmail: result.maskedEmail || result.email,
+      }));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Email verification is unavailable.");
     } finally {
@@ -1089,9 +1104,11 @@ export function DoctorPortal() {
               <span className="portal-login-icon"><ShieldCheck size={22} /></span>
               <h2>{loginStep === "otp" ? "Email verification" : "Doctor Portal sign-in"}</h2>
               <p>{loginStep === "otp"
-                ? otpDelivery === "email"
-                  ? `6-digit verification code sent to ${otpMaskedEmail}.`
-                  : `SMTP is not configured. The 6-digit verification code was logged in the API server console for ${otpMaskedEmail}.`
+                ? otpDeliveryStatusMessage({
+                  deliveryMode: otpDeliveryMode,
+                  smtpConfigured: otpSmtpConfigured,
+                  maskedEmail: otpMaskedEmail,
+                })
                 : "Sign in with your registered email and password/PIN. A one-time code will be sent or logged according to the server SMTP configuration."}</p>
               {loginStep === "credentials" ? (
                 <>

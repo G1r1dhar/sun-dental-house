@@ -97,26 +97,31 @@ function isLocalDevelopment() {
   return process.env.NODE_ENV !== "production" && !process.env.VERCEL;
 }
 
-function logDevelopmentOtpFallback(email, otp) {
+function logDevelopmentOtpFallback(email, otp, smtpConfigured) {
   console.info(`[DEV OTP FALLBACK] ${email}: ${otp}`);
-  return { sent: true, development: true };
+  return {
+    sent: true,
+    development: true,
+    smtpConfigured,
+    deliveryMode: smtpConfigured ? "console_fallback" : "console_unconfigured",
+  };
 }
 
 export async function sendPortalOtpWithFallback({ email, otp, sendMail }) {
   try {
     await sendMail();
-    return { sent: true };
+    return { sent: true, smtpConfigured: true, deliveryMode: "email" };
   } catch (error) {
     if (isLocalDevelopment() && developmentOtpFallbackCodes.has(error?.code)) {
-      return logDevelopmentOtpFallback(email, otp);
+      return logDevelopmentOtpFallback(email, otp, true);
     }
     console.error("Sun Dental House portal OTP email delivery failed:", error instanceof Error ? error.message : error);
-    return { sent: false, error };
+    return { sent: false, smtpConfigured: true, deliveryMode: "email", error };
   }
 }
 
 export function isTitanSmtpConfigured() {
-  const user = (process.env.SMTP_USER || "contact@sundentalhouse.co.in").trim();
+  const user = (process.env.SMTP_USER || "").trim();
   const password = (process.env.SMTP_PASS || "").trim();
   return Boolean(user && password && password !== "your_titan_mailbox_password");
 }
@@ -180,11 +185,15 @@ export async function sendDoctorToPatientEmail({ patientEmail, patientName, subj
 }
 
 export async function sendPortalOtpEmail({ email, name, otp, role = "Portal" }) {
-  const smtpUser = (process.env.SMTP_USER || "contact@sundentalhouse.co.in").trim();
-  const smtpPass = (process.env.SMTP_PASS || "").trim();
-  if (!smtpPass || smtpPass === "your_titan_mailbox_password") {
-    if (isLocalDevelopment()) return logDevelopmentOtpFallback(email, otp);
-    return { sent: false, error: new Error("Titan SMTP settings are incomplete.") };
+  const smtpUser = (process.env.SMTP_USER || "").trim();
+  if (!isTitanSmtpConfigured()) {
+    if (isLocalDevelopment()) return logDevelopmentOtpFallback(email, otp, false);
+    return {
+      sent: false,
+      smtpConfigured: false,
+      deliveryMode: "console_unconfigured",
+      error: new Error("Titan SMTP settings are incomplete."),
+    };
   }
   const contacts = await getClinicSettings();
   const clinicEmail = smtpUser;

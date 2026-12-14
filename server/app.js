@@ -35,6 +35,11 @@ import {
   isTitanSmtpConfigured,
 } from "./mailer.js";
 import {
+  hasSupportedImageSignature,
+  MAX_TREATMENT_IMAGE_BYTES,
+  normalizeImageMimeType,
+} from "./treatmentImage.js";
+import {
   getClinicDateKey,
   normalizeTrackingIdentifier,
   validateAppointment,
@@ -821,30 +826,30 @@ app.post(
   adminAttemptLimit,
   requireAdmin,
   (request, response, next) => {
-    const contentType = request.get("content-type");
+    const contentType = normalizeImageMimeType(request.get("content-type"));
     if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
       response.status(415).json({ message: "Upload a JPEG, PNG, or WebP image." });
       return;
     }
+    request.treatmentImageMimeType = contentType;
     next();
   },
-  express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "5mb" }),
+  express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "2mb" }),
   async (request, response) => {
     if (!Buffer.isBuffer(request.body) || request.body.length === 0) {
       response.status(400).json({ message: "Choose a non-empty treatment image." });
       return;
     }
-    const contentType = request.get("content-type");
-    const extension = contentType === "image/jpeg" ? "jpg" : contentType === "image/png" ? "png" : "webp";
-    const fileName = `${randomUUID()}.${extension}`;
-    try {
-      await mkdir(treatmentImageDirectory, { recursive: true });
-      await writeFile(path.join(treatmentImageDirectory, fileName), request.body, { flag: "wx" });
-      response.status(201).json({ imageUrl: `/uploads/treatments/${fileName}` });
-    } catch (error) {
-      logFailure("Treatment image upload failed:", error);
-      response.status(503).json({ message: "The treatment image could not be stored. Please try again." });
+    const contentType = request.treatmentImageMimeType;
+    if (
+      request.body.length > MAX_TREATMENT_IMAGE_BYTES ||
+      !hasSupportedImageSignature(request.body, contentType)
+    ) {
+      response.status(400).json({ message: "The image file is invalid or exceeds the 2 MB limit." });
+      return;
     }
+    const url = `data:${contentType};base64,${request.body.toString("base64")}`;
+    response.status(201).json({ url });
   },
 );
 
@@ -869,7 +874,7 @@ app.use((error, request, response, next) => {
     return;
   }
   if (request.path === "/api/doctor/upload-treatment-image" && error?.type === "entity.too.large") {
-    response.status(413).type("application/json").json({ message: "Treatment images must be 5 MB or smaller." });
+    response.status(413).type("application/json").json({ message: "Treatment images must be 2 MB or smaller." });
     return;
   }
   if (request.path === "/api" || request.path.startsWith("/api/")) {

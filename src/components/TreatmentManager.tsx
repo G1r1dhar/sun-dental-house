@@ -109,8 +109,8 @@ export function TreatmentManager({ adminPin }: { adminPin: string }) {
       setError("Choose a JPEG, PNG, or WebP treatment image.");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Treatment images must be 5 MB or smaller.");
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Treatment images must be 2 MB or smaller.");
       return;
     }
     setUploading(true);
@@ -124,13 +124,14 @@ export function TreatmentManager({ adminPin }: { adminPin: string }) {
         body: file,
       });
       const text = await response.text();
-      let result: { imageUrl?: string; message?: string } = {};
+      let result: { url?: string; imageUrl?: string; message?: string } = {};
       if (text) {
         try { result = JSON.parse(text); } catch { throw new Error("The image upload server returned an invalid response."); }
       }
       if (!response.ok) throw new Error(result.message || "The treatment image could not be uploaded.");
-      if (!result.imageUrl) throw new Error("The treatment image upload did not return an image URL.");
-      setDraft((current) => ({ ...current, imageUrl: result.imageUrl ?? "" }));
+      const imageUrl = result.url || result.imageUrl;
+      if (!imageUrl) throw new Error("The treatment image upload did not return an image URL.");
+      setDraft((current) => ({ ...current, imageUrl }));
       setNotice("Treatment card image uploaded.");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "The treatment image could not be uploaded.");
@@ -361,7 +362,7 @@ export function TreatmentManager({ adminPin }: { adminPin: string }) {
                   type="file"
                 />
               </label>
-              <small className="cms-upload-hint">JPEG, PNG or WebP · up to 5 MB</small>
+              <small className="cms-upload-hint">JPEG, PNG or WebP · up to 2 MB</small>
               {draft.imageUrl ? (
                 <div className="treatment-card-preview">
                   <img alt="Treatment card background preview" src={draft.imageUrl} />

@@ -6,6 +6,7 @@ import CatalogUndo from "../../models/CatalogUndo.js";
 import ClinicalCase from "../../models/ClinicalCase.js";
 import Treatment from "../../models/Treatment.js";
 import TreatmentCategory from "../../models/TreatmentCategory.js";
+import { isTreatmentImageDataUrl } from "../treatmentImage.js";
 import { requireAdmin } from "../adminAuth.js";
 import { connectToDatabase } from "../database.js";
 
@@ -94,8 +95,13 @@ function validateTreatment(body) {
   if (icon.length > 40) return { error: "Icon name must be 40 characters or fewer." };
   const imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.trim() : "";
   if (imageUrl.length > 4_200_000) return { error: "Card background image must be 4 MB or fewer." };
-  if (imageUrl && !/^https?:\/\//i.test(imageUrl) && !/^\/uploads\/treatments\/[A-Za-z0-9._-]+$/.test(imageUrl)) {
-    return { error: "Card background image must be a valid HTTP(S) URL or uploaded treatment image." };
+  if (
+    imageUrl &&
+    !/^https?:\/\//i.test(imageUrl) &&
+    !/^\/uploads\/treatments\/[A-Za-z0-9._-]+$/.test(imageUrl) &&
+    !isTreatmentImageDataUrl(imageUrl)
+  ) {
+    return { error: "Card background image must be a valid HTTP(S) URL or a JPEG, PNG, or WebP image up to 2 MB." };
   }
   return {
     value: {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getPortalOtpFromAddress,
+  getSafeMailErrorDetails,
   getSmtpTransportOptions,
   isTitanSmtpConfigured,
   sendPortalOtpEmail,
@@ -10,17 +12,54 @@ import {
 test("SMTP transport uses the correct security mode and short timeouts", () => {
   assert.deepEqual(getSmtpTransportOptions(465), {
     secure: true,
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 10000,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
   assert.deepEqual(getSmtpTransportOptions(587), {
     secure: false,
     requireTLS: true,
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 10000,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
+});
+
+test("portal OTP sender prefers CLINIC_EMAIL and safely logs SMTP errors", () => {
+  const previousClinicEmail = process.env.CLINIC_EMAIL;
+  const previousSmtpUser = process.env.SMTP_USER;
+  const previousSmtpPass = process.env.SMTP_PASS;
+  const previousMongoUri = process.env.MONGODB_URI;
+  try {
+    process.env.SMTP_USER = "contact@sundentalhouse.co.in";
+    process.env.CLINIC_EMAIL = "clinic@example.com";
+    process.env.SMTP_PASS = "private-test-password";
+    process.env.MONGODB_URI = "mongodb://private-test-uri";
+    assert.equal(getPortalOtpFromAddress(), "clinic@example.com");
+    delete process.env.CLINIC_EMAIL;
+    assert.equal(getPortalOtpFromAddress(), "contact@sundentalhouse.co.in");
+
+    const details = getSafeMailErrorDetails(Object.assign(
+      new Error("535 private-test-password mongodb://private-test-uri OTP 123456"),
+      { code: "EAUTH", responseCode: 535, command: "AUTH PLAIN" },
+    ));
+    assert.deepEqual(details, {
+      code: "EAUTH",
+      responseCode: "535",
+      command: "AUTH PLAIN",
+      message: "535 [REDACTED] [REDACTED] OTP [REDACTED]",
+    });
+  } finally {
+    for (const [key, value] of [
+      ["CLINIC_EMAIL", previousClinicEmail],
+      ["SMTP_USER", previousSmtpUser],
+      ["SMTP_PASS", previousSmtpPass],
+      ["MONGODB_URI", previousMongoUri],
+    ]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
 
 test("SMTP readiness requires a configured user and non-placeholder password", () => {

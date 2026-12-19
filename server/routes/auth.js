@@ -12,7 +12,7 @@ import {
   verifyPassword,
 } from "../adminAuth.js";
 import { connectToDatabase } from "../database.js";
-import { sendPortalOtpEmail } from "../mailer.js";
+import { getSafeMailErrorDetails, sendPortalOtpEmail } from "../mailer.js";
 
 const router = express.Router();
 const requestOtpLimit = rateLimit({
@@ -117,6 +117,7 @@ router.post("/auth/request-otp", requestOtpLimit, async (request, response) => {
     const roleLabel = user.role === "ROOT_ADMIN" ? "Root Admin" : "Reception Staff";
     const delivery = await sendPortalOtpEmail({ email: user.email, name: user.name, otp, role: roleLabel });
     if (!delivery.sent && !delivery.development) {
+      console.error("Portal OTP delivery failed:", getSafeMailErrorDetails(delivery.error));
       response.status(503).json({ message: "The verification email could not be sent. Please try again or contact the clinic." });
       return;
     }
@@ -134,7 +135,7 @@ router.post("/auth/request-otp", requestOtpLimit, async (request, response) => {
       development: Boolean(delivery.development),
     });
   } catch (error) {
-    console.error("Portal OTP request failed:", error instanceof Error ? error.name : "UnknownError");
+    console.error("Portal OTP request failed:", getSafeMailErrorDetails(error));
     response.status(503).json({ message: "Email verification is temporarily unavailable." });
   }
 });
@@ -266,6 +267,7 @@ router.post("/doctor/change-admin-email", staffUserLimit, requireRootAdmin, asyn
         role: "Root Admin",
       });
       if (!delivery.sent && !delivery.development) {
+        console.error("Admin email OTP delivery failed:", getSafeMailErrorDetails(delivery.error));
         response.status(503).json({ message: "The verification email could not be sent to the new address." });
         return;
       }

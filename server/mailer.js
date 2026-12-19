@@ -87,9 +87,36 @@ export function getSmtpTransportOptions(port) {
   return {
     secure: port === 465,
     ...(port === 587 ? { requireTLS: true } : {}),
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 10000,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  };
+}
+
+export function getPortalOtpFromAddress() {
+  const smtpUser = (process.env.SMTP_USER || "contact@sundentalhouse.co.in").trim();
+  return (process.env.CLINIC_EMAIL || "").trim() || smtpUser;
+}
+
+export function getSafeMailErrorDetails(error) {
+  const source = error && typeof error === "object" ? error : { message: error };
+  const secrets = [
+    process.env.SMTP_PASS,
+    process.env.MONGODB_URI,
+    process.env.JWT_SECRET,
+    process.env.PORTAL_JWT_SECRET,
+  ].filter((value) => typeof value === "string" && value.length > 0);
+  const redact = (value) => {
+    if (value === undefined || value === null) return null;
+    let safeValue = String(value).replace(/[\r\n\t]+/g, " ").replace(/\b\d{6}\b/g, "[REDACTED]");
+    for (const secret of secrets) safeValue = safeValue.split(secret).join("[REDACTED]");
+    return safeValue.slice(0, 1000);
+  };
+  return {
+    code: redact(source.code),
+    responseCode: redact(source.responseCode),
+    command: redact(source.command),
+    message: redact(source.message),
   };
 }
 
@@ -115,7 +142,6 @@ export async function sendPortalOtpWithFallback({ email, otp, sendMail }) {
     if (isLocalDevelopment() && developmentOtpFallbackCodes.has(error?.code)) {
       return logDevelopmentOtpFallback(email, otp, true);
     }
-    console.error("Sun Dental House portal OTP email delivery failed:", error instanceof Error ? error.message : error);
     return { sent: false, smtpConfigured: true, deliveryMode: "email", error };
   }
 }
@@ -185,7 +211,6 @@ export async function sendDoctorToPatientEmail({ patientEmail, patientName, subj
 }
 
 export async function sendPortalOtpEmail({ email, name, otp, role = "Portal" }) {
-  const smtpUser = (process.env.SMTP_USER || "").trim();
   if (!isTitanSmtpConfigured()) {
     if (isLocalDevelopment()) return logDevelopmentOtpFallback(email, otp, false);
     return {
@@ -196,12 +221,12 @@ export async function sendPortalOtpEmail({ email, name, otp, role = "Portal" }) 
     };
   }
   const contacts = await getClinicSettings();
-  const clinicEmail = smtpUser;
+  const clinicEmail = getPortalOtpFromAddress();
   return sendPortalOtpWithFallback({
     email,
     otp,
     sendMail: () => getTransporter().sendMail({
-      from: '"Sun Dental House" <contact@sundentalhouse.co.in>',
+      from: `"Sun Dental House" <${clinicEmail}>`,
       replyTo: clinicEmail,
       to: email,
       subject: `Your Sun Dental House Portal Login OTP: ${otp}`,

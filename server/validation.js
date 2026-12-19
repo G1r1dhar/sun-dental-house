@@ -81,7 +81,7 @@ export function validateAppointment(body) {
   };
 }
 
-export function getClinicDateKey(date = new Date()) {
+export function getClinicDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
@@ -89,7 +89,11 @@ export function getClinicDateKey(date = new Date()) {
     day: "2-digit",
   }).formatToParts(date);
   const part = (type) => parts.find((item) => item.type === type)?.value ?? "";
-  return `${part("year")}${part("month")}${part("day")}`;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+export function getClinicDateKey(date = new Date()) {
+  return getClinicDateString(date).replaceAll("-", "");
 }
 
 export function normalizeTrackingIdentifier(identifier) {

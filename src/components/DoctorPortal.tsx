@@ -95,13 +95,7 @@ type PortalUser = {
 
 type ReceptionAppointment = {
   eToken: string;
-  patientName: string;
-  age?: number;
-  treatment: string;
-  assignedSlotAt: string | null;
-  assignedDateTime: string;
-  visitType: string;
-  priority: string;
+  approximateTime: string;
   visitStatus: string;
 };
 
@@ -416,12 +410,7 @@ function ReceptionQueueBoard({
   error: string;
 }) {
   const confirmed = appointments
-    .filter((appointment) => appointment.visitStatus === "Confirmed")
-    .sort((left, right) => {
-      const leftTime = new Date(left.assignedSlotAt || left.assignedDateTime || 0).getTime();
-      const rightTime = new Date(right.assignedSlotAt || right.assignedDateTime || 0).getTime();
-      return leftTime - rightTime;
-    });
+    .filter((appointment) => appointment.visitStatus === "Confirmed");
   const visited = appointments.filter((appointment) =>
     ["Visited/Completed", "Follow-up Needed"].includes(appointment.visitStatus),
   );
@@ -451,13 +440,9 @@ function ReceptionQueueBoard({
                   {group.items.map((appointment, index) => (
                     <article className={`reception-queue-card ${group.accent} ${group.title.startsWith("Up Next") && index === 0 ? "reception-next-patient" : ""}`} key={appointment.eToken}>
                       <span className="admin-token">{appointment.eToken}</span>
-                      <div className="reception-patient-info">
-                        <strong>{appointment.patientName}{appointment.age !== undefined ? ` · ${appointment.age} yrs` : ""}</strong>
-                        <span>{appointment.treatment}</span>
-                      </div>
                       <div className="reception-slot-info">
-                        <strong>{formatClinicDateTime(appointment.assignedSlotAt || appointment.assignedDateTime) || "Time not assigned"}</strong>
-                        <span>{appointment.visitType} · {appointment.priority} priority</span>
+                        <strong>{appointment.approximateTime || "Time not assigned"}</strong>
+                        <span>Approximate appointment time</span>
                       </div>
                       <span className={`status-pill status-${appointment.visitStatus.toLowerCase().replace(/[^a-z]+/g, "-")}`}>{appointment.visitStatus}</span>
                     </article>
@@ -569,6 +554,7 @@ export function DoctorPortal() {
     setError("");
     try {
       const response = await fetch("/api/doctor/appointments", {
+        cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
       });
       const result = await response.json();

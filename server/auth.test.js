@@ -1,7 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import PortalUser from "../models/PortalUser.js";
-import { hashPassword, requireAuth, requireRootAdmin, verifyPassword } from "./adminAuth.js";
+import {
+  blockStaffViewerAppointmentWrite,
+  hashPassword,
+  requireAuth,
+  requireReceptionQueueRole,
+  requireRootAdmin,
+  verifyPassword,
+} from "./adminAuth.js";
+
+function responseRecorder() {
+  let statusCode = 200;
+  let body;
+  return {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(value) {
+      body = value;
+    },
+    get statusCode() {
+      return statusCode;
+    },
+    get body() {
+      return body;
+    },
+  };
+}
 
 test("portal users have role-scoped accounts and private credential fields", () => {
   const user = new PortalUser({
@@ -48,4 +75,32 @@ test("portal and root-admin guards reject requests without a bearer token", asyn
     assert.equal(statusCode, 401);
     assert.match(result.message, /sign in/i);
   }
+});
+
+test("reception queue reads are limited to root admins and view-only staff", () => {
+  for (const role of ["ROOT_ADMIN", "STAFF_VIEWER"]) {
+    let continued = false;
+    const response = responseRecorder();
+    requireReceptionQueueRole({ user: { role } }, response, () => { continued = true; });
+    assert.equal(continued, true);
+  }
+  const response = responseRecorder();
+  requireReceptionQueueRole({ user: { role: "UNKNOWN" } }, response, () => {
+    throw new Error("Unrecognized roles must not read the reception queue.");
+  });
+  assert.equal(response.statusCode, 403);
+});
+
+test("view-only staff cannot mutate appointments", () => {
+  const response = responseRecorder();
+  blockStaffViewerAppointmentWrite({ user: { role: "STAFF_VIEWER" } }, response, () => {
+    throw new Error("View-only staff must not reach appointment writes.");
+  });
+  assert.equal(response.statusCode, 403);
+
+  let continued = false;
+  blockStaffViewerAppointmentWrite({ user: { role: "ROOT_ADMIN" } }, responseRecorder(), () => {
+    continued = true;
+  });
+  assert.equal(continued, true);
 });

@@ -17,8 +17,10 @@ import ClinicalCase from "../models/ClinicalCase.js";
 import DailyTokenCounter from "../models/DailyTokenCounter.js";
 import Treatment from "../models/Treatment.js";
 import {
+  blockStaffViewerAppointmentWrite,
   requireAdmin,
   requireAuth,
+  requireReceptionQueueRole,
 } from "./adminAuth.js";
 import { connectToDatabase } from "./database.js";
 import { ensureClinicLocations } from "./clinicSettings.js";
@@ -44,6 +46,11 @@ import {
   normalizeTrackingIdentifier,
   validateAppointment,
 } from "./validation.js";
+import {
+  buildReceptionQueueDateQuery,
+  safeQueueErrorDetails,
+  toReceptionQueueItem,
+} from "./receptionQueue.js";
 import cmsRouter from "./routes/cms.js";
 import catalogRouter from "./routes/catalog.js";
 import portalAuthRouter from "./routes/auth.js";
@@ -291,7 +298,12 @@ app.get(["/api/appointments/challenge", "/api/verification", "/api/captcha"], ch
   }
 });
 
-app.post("/api/appointments", bookingLimit, async (request, response) => {
+function authenticateAppointmentWriterIfPresent(request, response, next) {
+  if (!request.get("authorization")) return next();
+  return requireAuth(request, response, next);
+}
+
+app.post("/api/appointments", authenticateAppointmentWriterIfPresent, blockStaffViewerAppointmentWrite, bookingLimit, async (request, response) => {
   if (typeof request.body?.website !== "string" || request.body.website.trim()) {
     response.status(400).json({ message: "We couldn't verify this request. Reload the form and try again." });
     return;
@@ -431,47 +443,26 @@ app.get("/api/appointments/track/:identifier", trackingLimit, async (request, re
   }
 });
 
-app.get("/api/doctor/appointments", adminAttemptLimit, requireAuth, async (_request, response) => {
+app.get("/api/doctor/appointments", adminAttemptLimit, (_request, response, next) => {
+  response.setHeader("Cache-Control", "no-store");
+  next();
+}, requireAuth, requireReceptionQueueRole, async (_request, response) => {
   try {
     await connectToDatabase();
-    const today = getClinicDateKey();
-    const dayStart = new Date(`${today}T00:00:00+05:30`);
-    const nextDay = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
     const documents = await Appointment.find({
-      $or: [
-        { preferredDate: today },
-        { assignedSlotAt: { $gte: dayStart, $lt: nextDay } },
-        { assignedDateTime: { $regex: `^${today}` } },
-      ],
+      ...buildReceptionQueueDateQuery(),
       status: { $nin: ["Cancelled"] },
-    }).sort({ assignedSlotAt: 1, preferredDate: 1, createdAt: 1 }).limit(300).lean();
-    const appointments = documents.flatMap((raw) => {
-      const appointment = normalizeLegacyAppointmentStatus(raw);
-      const visitStatus = ["Pending", "Pending Doctor Slot"].includes(appointment.status)
-        ? "Pending"
-        : ["Confirmed", "Rescheduled"].includes(appointment.status)
-          ? "Confirmed"
-          : appointment.status === "Completed"
-            ? "Visited/Completed"
-            : ["Follow-up Needed", "Did Not Visit"].includes(appointment.status)
-              ? appointment.status
-              : null;
-      if (!visitStatus) return [];
-      return [{
-        eToken: appointment.eToken,
-        patientName: appointment.patientName,
-        age: appointment.age,
-        treatment: appointment.service,
-        assignedSlotAt: appointment.assignedSlotAt ?? null,
-        assignedDateTime: appointment.assignedDateTime ?? "",
-        visitType: appointment.visitType ?? "New Patient",
-        priority: appointment.priority ?? "Normal",
-        visitStatus,
-      }];
-    });
+    })
+      .select("eToken status preferredSlot assignedDateTime assignedSlotAt")
+      .sort({ assignedSlotAt: 1, preferredDate: 1, createdAt: 1 })
+      .limit(300)
+      .lean();
+    const appointments = documents
+      .map(toReceptionQueueItem)
+      .filter(Boolean);
     response.json({ appointments });
   } catch (error) {
-    logFailure("Read-only doctor queue failed:", error);
+    console.error("Read-only doctor queue failed:", safeQueueErrorDetails(error));
     response.status(503).json({ message: "Today's reception queue is temporarily unavailable." });
   }
 });

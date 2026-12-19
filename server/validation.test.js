@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getClinicDateKey,
+  getClinicDateString,
   normalizeTrackingIdentifier,
   validateAppointment,
 } from "./validation.js";
@@ -50,6 +51,7 @@ test("normalizes E-Token and phone tracking identifiers", () => {
 
 test("uses the Asia/Kolkata date for daily token sequence keys", () => {
   assert.equal(getClinicDateKey(new Date("2026-11-27T20:00:00Z")), "20261128");
+  assert.equal(getClinicDateString(new Date("2026-11-27T20:00:00Z")), "2026-11-28");
 });
 
 test("rejects missing and malformed requests", () => {

@@ -128,3 +128,19 @@ function rootAdminGuard({ allowInitialPasswordChange = false } = {}) {
 export const requireRootAdmin = rootAdminGuard();
 export const requireRootAdminForPasswordChange = rootAdminGuard({ allowInitialPasswordChange: true });
 export const requireAdmin = requireRootAdmin;
+
+export function requireReceptionQueueRole(request, response, next) {
+  if (["ROOT_ADMIN", "STAFF_VIEWER"].includes(request.user?.role)) {
+    next();
+    return;
+  }
+  response.status(403).json({ message: "Reception queue access is not available for this account." });
+}
+
+export function blockStaffViewerAppointmentWrite(request, response, next) {
+  if (request.user?.role === "STAFF_VIEWER") {
+    response.status(403).json({ message: "View-Only Staff Access cannot change appointments." });
+    return;
+  }
+  next();
+}

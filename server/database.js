@@ -6,6 +6,7 @@ import BlogPost from "../models/BlogPost.js";
 import CaseCategory from "../models/CaseCategory.js";
 import CatalogSeedState from "../models/CatalogSeedState.js";
 import ClinicalCase from "../models/ClinicalCase.js";
+import ClinicLocation from "../models/ClinicLocation.js";
 import DailyTokenCounter from "../models/DailyTokenCounter.js";
 import DoctorProfile from "../models/DoctorProfile.js";
 import Treatment from "../models/Treatment.js";
@@ -37,6 +38,7 @@ export async function connectToDatabase() {
         CaseCategory.init(),
         CatalogSeedState.init(),
         ClinicalCase.init(),
+        ClinicLocation.init(),
         DailyTokenCounter.init(),
         DoctorProfile.init(),
         Treatment.init(),

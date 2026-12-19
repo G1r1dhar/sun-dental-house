@@ -19,8 +19,8 @@ export function ClinicProfileProvider({ children }: { children: ReactNode }) {
     const loadProfile = async () => {
       try {
         const [settingsResponse, clinicsResponse] = await Promise.all([
-          fetch("/api/clinic-settings"),
-          fetch("/api/clinics"),
+          fetch("/api/clinic-settings", { cache: "no-store" }),
+          fetch("/api/clinics", { cache: "no-store" }),
         ]);
         const [result, clinicResult] = await Promise.all([
           settingsResponse.json() as Promise<{ settings?: Partial<DoctorProfile> }>,

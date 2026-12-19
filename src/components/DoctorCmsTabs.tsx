@@ -96,6 +96,7 @@ function youtubeVideoIdFromUrl(value: string) {
 async function requestJson<T>(url: string, pin: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
+    cache: "no-store",
     headers: {
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
       Authorization: `Bearer ${pin}`,
@@ -213,12 +214,12 @@ export function DoctorCmsTabs({ activeTab, adminPin }: { activeTab: CmsTab; admi
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch("/api/clinics").then(async (response) => {
+      fetch("/api/clinics", { cache: "no-store" }).then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || "Unable to load clinic locations.");
         return result.clinics as ClinicLocation[];
       }),
-      fetch("/api/doctor-profile").then(async (response) => {
+      fetch("/api/doctor-profile", { cache: "no-store" }).then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || "Unable to load doctor profile.");
         return result.profile as DoctorProfile;
@@ -226,12 +227,12 @@ export function DoctorCmsTabs({ activeTab, adminPin }: { activeTab: CmsTab; admi
       requestJson<{ cases: ClinicalCase[] }>("/api/admin/cases", adminPin).then((result) => {
         return result.cases;
       }),
-      fetch("/api/case-categories").then(async (response) => {
+      fetch("/api/case-categories", { cache: "no-store" }).then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || "Unable to load case categories.");
         return result.categories as Array<{ _id: string; name: string; order: number }>;
       }),
-      fetch("/api/blogs").then(async (response) => {
+      fetch("/api/blogs", { cache: "no-store" }).then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || "Unable to load articles.");
         return result.posts as BlogPost[];
@@ -289,7 +290,7 @@ export function DoctorCmsTabs({ activeTab, adminPin }: { activeTab: CmsTab; admi
   };
 
   const refreshClinicLocations = async () => {
-    const response = await fetch("/api/clinics");
+    const response = await fetch("/api/clinics", { cache: "no-store" });
     const result = await response.json();
     if (!response.ok) throw new Error(result.message || "Unable to load clinic locations.");
     setClinics(result.clinics as ClinicLocation[]);
@@ -431,6 +432,7 @@ export function DoctorCmsTabs({ activeTab, adminPin }: { activeTab: CmsTab; admi
       setNewCaseCategory("");
       setCaseDraft((draft) => ({ ...draft, surgeryType: draft.surgeryType || result.category.name }));
       setMessage({ error: "", notice: "Case category added." });
+      window.dispatchEvent(new Event("sdh-catalog-update"));
     } catch (error) {
       setMessage({ error: error instanceof Error ? error.message : "Unable to add category.", notice: "" });
     }
@@ -491,6 +493,7 @@ export function DoctorCmsTabs({ activeTab, adminPin }: { activeTab: CmsTab; admi
       });
       setCaseCategories(result.categories);
       setUndoNotice({ id: result.undoId, label: "Care journey categories reordered —" });
+      window.dispatchEvent(new Event("sdh-catalog-update"));
     } catch (error) {
       setMessage({ error: error instanceof Error ? error.message : "Unable to reorder categories.", notice: "" });
     }
@@ -585,7 +588,7 @@ export function DoctorCmsTabs({ activeTab, adminPin }: { activeTab: CmsTab; admi
         onDismiss={dismissUndo}
         onUndo={async () => {
           const [categoryResponse, caseResult] = await Promise.all([
-            fetch("/api/case-categories"),
+            fetch("/api/case-categories", { cache: "no-store" }),
             requestJson<{ cases: ClinicalCase[] }>("/api/admin/cases", adminPin),
           ]);
           const categoryResult = await categoryResponse.json();

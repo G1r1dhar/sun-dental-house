@@ -35,6 +35,7 @@ const emptyDraft: Draft = {
 async function requestJson<T>(url: string, pin: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
+    cache: "no-store",
     headers: {
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
       Authorization: `Bearer ${pin}`,
@@ -216,6 +217,7 @@ export function TreatmentManager({ adminPin }: { adminPin: string }) {
       setDraft((current) => ({ ...current, category: current.category || result.category.name }));
       setCategoryName("");
       setNotice("Treatment category added.");
+      window.dispatchEvent(new Event("sdh-catalog-update"));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to add category.");
     }

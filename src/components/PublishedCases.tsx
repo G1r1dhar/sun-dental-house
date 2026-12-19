@@ -28,8 +28,8 @@ export function PublishedCases({ onBook }: PublishedCasesProps) {
     const loadCases = async () => {
       try {
         const [caseResponse, categoryResponse] = await Promise.all([
-          fetch("/api/cases", { signal: controller.signal }),
-          fetch("/api/case-categories", { signal: controller.signal }),
+          fetch("/api/cases", { cache: "no-store", signal: controller.signal }),
+          fetch("/api/case-categories", { cache: "no-store", signal: controller.signal }),
         ]);
         const [caseResult, categoryResult]: [
           { cases?: ClinicalCase[]; message?: string },
@@ -48,9 +48,11 @@ export function PublishedCases({ onBook }: PublishedCasesProps) {
       }
     };
     void loadCases();
+    window.addEventListener("sdh-catalog-update", loadCases);
     const refresh = window.setInterval(loadCases, 30_000);
     return () => {
       window.clearInterval(refresh);
+      window.removeEventListener("sdh-catalog-update", loadCases);
       controller.abort();
     };
   }, []);

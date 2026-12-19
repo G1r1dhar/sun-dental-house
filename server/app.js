@@ -116,6 +116,14 @@ app.use((request, response, next) => {
   }
   next();
 });
+app.use("/api", (_request, response, next) => {
+  response.set({
+    "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+    Pragma: "no-cache",
+    Expires: "0",
+  });
+  next();
+});
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {

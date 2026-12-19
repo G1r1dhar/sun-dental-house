@@ -138,8 +138,12 @@ export function AppointmentModal({
     void loadChallenge();
     setMinDate(localDateString(new Date()));
     const controller = new AbortController();
-    void fetch("/api/treatments", { signal: controller.signal })
-      .then(async (response) => {
+    const loadTreatments = async () => {
+      try {
+        const response = await fetch("/api/treatments", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         const result = await readApiJson<{
           categories?: Array<{ name: string }>;
           treatments?: Array<{ name: string; category: string }>;
@@ -151,21 +155,24 @@ export function AppointmentModal({
         })).filter((category) => category.services.length > 0);
         if (categories.length) {
           setTreatmentCategories(categories);
-          setService(
-            categories.some((category) => category.services.includes(initialService))
+          setService((current) => categories.some((category) => category.services.includes(current))
+            ? current
+            : categories.some((category) => category.services.includes(initialService))
               ? initialService
-              : categories[0].services[0] ?? "Consultation",
-          );
+              : categories[0].services[0] ?? "Consultation");
         }
-      })
-      .catch((requestError: unknown) => {
+        setCatalogError("");
+      } catch (requestError) {
         if (requestError instanceof DOMException && requestError.name === "AbortError") return;
         setTreatmentCategories(fallbackTreatmentCategories);
         setService((current) => fallbackTreatmentCategories[0].services.includes(current)
           ? current
           : fallbackTreatmentCategories[0].services[0]);
         setCatalogError(getApiError(requestError, "The treatment catalog is unavailable. Popular treatments are available below."));
-      });
+      }
+    };
+    void loadTreatments();
+    window.addEventListener("sdh-catalog-update", loadTreatments);
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.classList.add("modal-open");
@@ -196,6 +203,7 @@ export function AppointmentModal({
     return () => {
       document.body.classList.remove("modal-open");
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("sdh-catalog-update", loadTreatments);
       controller.abort();
       previouslyFocused?.focus();
     };

@@ -126,7 +126,7 @@ export function DoctorAndCases({ onBook }: BookingAction) {
     const controller = new AbortController();
     const loadProfile = async () => {
       try {
-        const response = await fetch("/api/doctor-profile", { signal: controller.signal });
+        const response = await fetch("/api/doctor-profile", { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Unable to load doctor profile.");
         const result: { profile?: DoctorProfileData } = await response.json();
         if (result.profile) setProfile({ ...defaultDoctorProfile, ...result.profile });
@@ -137,8 +137,10 @@ export function DoctorAndCases({ onBook }: BookingAction) {
       }
     };
     void loadProfile();
+    window.addEventListener("sdh-profile-update", loadProfile);
     const refresh = window.setInterval(loadProfile, 30_000);
     return () => {
+      window.removeEventListener("sdh-profile-update", loadProfile);
       window.clearInterval(refresh);
       controller.abort();
     };

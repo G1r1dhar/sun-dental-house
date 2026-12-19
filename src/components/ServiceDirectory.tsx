@@ -65,7 +65,7 @@ export function ServiceDirectory({ onBook, compact = false }: ServiceDirectoryPr
     const controller = new AbortController();
     const loadCatalog = async () => {
       try {
-        const response = await fetch("/api/treatments", { signal: controller.signal });
+        const response = await fetch("/api/treatments", { cache: "no-store", signal: controller.signal });
         const result = await readApiJson<{
           treatments?: Service[];
           categories?: Array<{ name: string }>;
@@ -79,9 +79,11 @@ export function ServiceDirectory({ onBook, compact = false }: ServiceDirectoryPr
       }
     };
     void loadCatalog();
+    window.addEventListener("sdh-catalog-update", loadCatalog);
     const refresh = window.setInterval(loadCatalog, 30_000);
     return () => {
       window.clearInterval(refresh);
+      window.removeEventListener("sdh-catalog-update", loadCatalog);
       controller.abort();
     };
   }, []);
